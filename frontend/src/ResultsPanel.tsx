@@ -17,6 +17,9 @@ interface CompareSummary {
   probable: number;
   revision: number;
   no_encontrado: number;
+  solo_en_nuevo: number;
+  descartados_viejo: number;
+  descartados_nuevo: number;
 }
 
 interface ExportParams {
@@ -38,11 +41,14 @@ interface ResultsPanelProps {
 /*  Status label helpers                                              */
 /* ------------------------------------------------------------------ */
 
+const STATUS_SOLO_NUEVO = 'Solo en Sistema Nuevo';
+
 const STATUS_LABELS: Record<string, string> = {
   'Coincidencia Exacta': 'Coincidencia Exacta',
   'Coincidencia Probable': 'Coincidencia Probable',
   'Revisión Manual': 'Revisión Manual',
   'No Encontrado': 'No Encontrado',
+  [STATUS_SOLO_NUEVO]: 'Solo en Sistema Nuevo',
 };
 
 const STATUS_BADGE_COLORS: Record<string, string> = {
@@ -50,6 +56,7 @@ const STATUS_BADGE_COLORS: Record<string, string> = {
   'Coincidencia Probable': 'bg-teal-100 text-teal-800',
   'Revisión Manual': 'bg-amber-100 text-amber-800',
   'No Encontrado': 'bg-red-100 text-red-800',
+  [STATUS_SOLO_NUEVO]: 'bg-violet-100 text-violet-800',
 };
 
 /* ------------------------------------------------------------------ */
@@ -76,6 +83,7 @@ function SummaryBar({
   filteredCount: CompareSummary;
   totalAfterFilter: number;
 }) {
+  const descartados = summary.descartados_viejo + summary.descartados_nuevo;
   return (
     <div className="rounded-lg bg-white p-4 shadow-sm border border-gray-200">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
@@ -94,8 +102,18 @@ function SummaryBar({
           <CountBadge label="Probable" count={filteredCount.probable} color="teal" />
           <CountBadge label="Revisión" count={filteredCount.revision} color="amber" />
           <CountBadge label="No Encontrado" count={filteredCount.no_encontrado} color="red" />
+          <CountBadge label="Solo en Nuevo" count={filteredCount.solo_en_nuevo} color="violet" />
         </div>
       </div>
+
+      {descartados > 0 && (
+        <p className="mt-3 border-t border-gray-100 pt-2 text-xs text-gray-500">
+          Se descartaron <strong>{descartados}</strong>{' '}
+          {descartados === 1 ? 'fila vacía o sin nombre' : 'filas vacías o sin nombre'}
+          {' '}({summary.descartados_viejo} en Sistema Viejo, {summary.descartados_nuevo} en
+          Sistema Nuevo). No se cuentan como coincidencias.
+        </p>
+      )}
     </div>
   );
 }
@@ -107,13 +125,14 @@ function CountBadge({
 }: {
   label: string;
   count: number;
-  color: 'green' | 'teal' | 'amber' | 'red';
+  color: 'green' | 'teal' | 'amber' | 'red' | 'violet';
 }) {
   const dotColors: Record<string, string> = {
     green: 'bg-green-500',
     teal: 'bg-teal-500',
     amber: 'bg-amber-500',
     red: 'bg-red-500',
+    violet: 'bg-violet-500',
   };
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-gray-600">
@@ -138,6 +157,7 @@ function StatusFilters({
     { key: 'Coincidencia Probable', label: 'Probable' },
     { key: 'Revisión Manual', label: 'Revisión' },
     { key: 'No Encontrado', label: 'No Encontrado' },
+    { key: STATUS_SOLO_NUEVO, label: 'Solo en Nuevo' },
   ];
 
   return (
@@ -250,13 +270,19 @@ function ResultsTable({ results }: { results: CompareItem[] }) {
           {results.map((item, idx) => (
             <tr key={idx} className="hover:bg-gray-50 transition-colors">
               <td className="px-4 py-2.5 text-gray-800 max-w-[200px] truncate">
-                {item.nombre_viejo}
+                {item.nombre_viejo || '—'}
               </td>
               <td className="px-4 py-2.5 text-gray-800 max-w-[200px] truncate">
                 {item.nombre_nuevo || '—'}
               </td>
               <td className="px-4 py-2.5">
-                <SimilarityBar value={item.similarity} />
+                {/* A row that exists only in the new system has nothing to
+                    score against, so a 0% bar would read as a bad match. */}
+                {item.status === STATUS_SOLO_NUEVO ? (
+                  <span className="text-xs text-gray-400">—</span>
+                ) : (
+                  <SimilarityBar value={item.similarity} />
+                )}
               </td>
               <td className="px-4 py-2.5">
                 <StatusBadge status={item.status} />
@@ -310,8 +336,13 @@ export default function ResultsPanel({ results, summary, exportParams }: Results
       probable: filteredCounts['Coincidencia Probable'] ?? 0,
       revision: filteredCounts['Revisión Manual'] ?? 0,
       no_encontrado: filteredCounts['No Encontrado'] ?? 0,
+      solo_en_nuevo: filteredCounts[STATUS_SOLO_NUEVO] ?? 0,
+      // Discards are a property of the source files, not of the current
+      // filter, so they are passed through unchanged.
+      descartados_viejo: summary.descartados_viejo,
+      descartados_nuevo: summary.descartados_nuevo,
     };
-  }, [filtered, filteredCounts]);
+  }, [filtered, filteredCounts, summary]);
 
   const buildExportUrl = (format: 'xlsx' | 'csv'): string => {
     if (!exportParams) return '#';

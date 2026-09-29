@@ -71,6 +71,9 @@ class CompareSummary(BaseModel):
     probable: int
     revision: int
     no_encontrado: int
+    solo_en_nuevo: int = 0
+    descartados_viejo: int = 0
+    descartados_nuevo: int = 0
 
 
 class CompareResponse(BaseModel):

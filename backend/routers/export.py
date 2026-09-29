@@ -6,34 +6,15 @@ from fastapi import APIRouter, HTTPException, Query
 from starlette.responses import StreamingResponse
 
 from backend.services.file_service import get_file
-from backend.services.excel_service import parse_sheet, get_sheet_names
+from backend.services.excel_service import (
+    parse_sheet,
+    get_sheet_names,
+    extract_column_values,
+)
 from backend.services.comparison_service import compare as run_comparison
 from backend.services.export_service import to_xlsx_bytes, to_csv_string
 
 router = APIRouter(prefix="/api/export", tags=["export"])
-
-
-def _build_summary(raw_results: list[dict]) -> dict:
-    """Build a summary dict from raw comparison results."""
-    total = len(raw_results)
-    counts = {"exacta": 0, "probable": 0, "revision": 0, "no_encontrado": 0}
-    for r in raw_results:
-        if r["status"] == "Coincidencia Exacta":
-            counts["exacta"] += 1
-        elif r["status"] == "Coincidencia Probable":
-            counts["probable"] += 1
-        elif r["status"] == "Revisión Manual":
-            counts["revision"] += 1
-        else:
-            counts["no_encontrado"] += 1
-
-    return {
-        "total": total,
-        "exacta": counts["exacta"],
-        "probable": counts["probable"],
-        "revision": counts["revision"],
-        "no_encontrado": counts["no_encontrado"],
-    }
 
 
 def _validate_and_compare(
@@ -129,17 +110,9 @@ def _validate_and_compare(
             ),
         )
 
-    # --- Extract column values (skip None/empty) ---
-    list_viejo = [
-        str(row[column_viejo])
-        for row in rows_viejo
-        if row.get(column_viejo) is not None
-    ]
-    list_nuevo = [
-        str(row[column_nuevo])
-        for row in rows_nuevo
-        if row.get(column_nuevo) is not None
-    ]
+    # --- Extract column values (skips blank cells, incl. NaN) ---
+    list_viejo = extract_column_values(rows_viejo, column_viejo)
+    list_nuevo = extract_column_values(rows_nuevo, column_nuevo)
 
     # --- Parse optional thresholds ---
     thresholds_dict = None
@@ -153,10 +126,9 @@ def _validate_and_compare(
             )
 
     # --- Run comparison ---
-    raw_results = run_comparison(list_viejo, list_nuevo, thresholds_dict)
-    summary = _build_summary(raw_results)
+    comparison = run_comparison(list_viejo, list_nuevo, thresholds_dict)
 
-    return raw_results, summary
+    return comparison["results"], comparison["summary"]
 
 
 @router.get("/xlsx")

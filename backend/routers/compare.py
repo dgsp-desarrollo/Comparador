@@ -10,7 +10,11 @@ from backend.models.schemas import (
     ErrorResponse,
 )
 from backend.services.file_service import get_file
-from backend.services.excel_service import parse_sheet, get_sheet_names
+from backend.services.excel_service import (
+    parse_sheet,
+    get_sheet_names,
+    extract_column_values,
+)
 from backend.services.comparison_service import compare as run_comparison
 
 router = APIRouter(prefix="/api", tags=["compare"])
@@ -104,33 +108,12 @@ async def compare(req: CompareRequest):
             ),
         )
 
-    # --- Extract column values (skip None/empty) ---
-    list_viejo = [
-        str(row[req.column_viejo])
-        for row in rows_viejo
-        if row.get(req.column_viejo) is not None
-    ]
-    list_nuevo = [
-        str(row[req.column_nuevo])
-        for row in rows_nuevo
-        if row.get(req.column_nuevo) is not None
-    ]
+    # --- Extract column values (skips blank cells, incl. NaN) ---
+    list_viejo = extract_column_values(rows_viejo, req.column_viejo)
+    list_nuevo = extract_column_values(rows_nuevo, req.column_nuevo)
 
     # --- Run comparison ---
-    raw_results = run_comparison(list_viejo, list_nuevo, req.thresholds)
-
-    # --- Build summary counts ---
-    total = len(raw_results)
-    counts = {"exacta": 0, "probable": 0, "revision": 0, "no_encontrado": 0}
-    for r in raw_results:
-        if r["status"] == "Coincidencia Exacta":
-            counts["exacta"] += 1
-        elif r["status"] == "Coincidencia Probable":
-            counts["probable"] += 1
-        elif r["status"] == "Revisión Manual":
-            counts["revision"] += 1
-        else:
-            counts["no_encontrado"] += 1
+    comparison = run_comparison(list_viejo, list_nuevo, req.thresholds)
 
     items = [
         CompareItem(
@@ -139,16 +122,10 @@ async def compare(req: CompareRequest):
             similarity=r["similarity"],
             status=r["status"],
         )
-        for r in raw_results
+        for r in comparison["results"]
     ]
 
     return CompareResponse(
         results=items,
-        summary=CompareSummary(
-            total=total,
-            exacta=counts["exacta"],
-            probable=counts["probable"],
-            revision=counts["revision"],
-            no_encontrado=counts["no_encontrado"],
-        ),
+        summary=CompareSummary(**comparison["summary"]),
     )

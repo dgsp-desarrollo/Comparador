@@ -29,6 +29,9 @@ interface CompareSummary {
   probable: number;
   revision: number;
   no_encontrado: number;
+  solo_en_nuevo: number;
+  descartados_viejo: number;
+  descartados_nuevo: number;
 }
 
 interface CompareResponse {

@@ -27,15 +27,21 @@ def to_xlsx_bytes(results: list[dict[str, Any]], summary: dict[str, Any]) -> io.
     output = io.BytesIO()
 
     # --- Sheet 1: Resultados ---
-    df_results = pd.DataFrame(results).rename(
-        columns={
-            "nombre_viejo": "Sistema Viejo",
-            "nombre_nuevo": "Sistema Nuevo",
-            "similarity": "% Similitud",
-            "status": "Estado",
-        }
-    )
-    df_results = df_results[["Sistema Viejo", "Sistema Nuevo", "% Similitud", "Estado"]]
+    columns = ["Sistema Viejo", "Sistema Nuevo", "% Similitud", "Estado"]
+    if results:
+        df_results = pd.DataFrame(results).rename(
+            columns={
+                "nombre_viejo": "Sistema Viejo",
+                "nombre_nuevo": "Sistema Nuevo",
+                "similarity": "% Similitud",
+                "status": "Estado",
+            }
+        )
+        df_results = df_results[columns]
+    else:
+        # An empty DataFrame has no columns to select, so build the headers
+        # explicitly rather than raising a KeyError.
+        df_results = pd.DataFrame(columns=columns)
 
     # --- Sheet 2: Resumen ---
     summary_rows = [
@@ -44,6 +50,15 @@ def to_xlsx_bytes(results: list[dict[str, Any]], summary: dict[str, Any]) -> io.
         {"Estado": "Coincidencia Probable", "Cantidad": summary.get("probable", 0)},
         {"Estado": "Revisión Manual", "Cantidad": summary.get("revision", 0)},
         {"Estado": "No Encontrado", "Cantidad": summary.get("no_encontrado", 0)},
+        {"Estado": "Solo en Sistema Nuevo", "Cantidad": summary.get("solo_en_nuevo", 0)},
+        {
+            "Estado": "Descartados (vacíos) - Viejo",
+            "Cantidad": summary.get("descartados_viejo", 0),
+        },
+        {
+            "Estado": "Descartados (vacíos) - Nuevo",
+            "Cantidad": summary.get("descartados_nuevo", 0),
+        },
     ]
     df_summary = pd.DataFrame(summary_rows)
 

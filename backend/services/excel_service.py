@@ -126,3 +126,32 @@ def _rows_to_dicts(
             row_dict[col] = vals[i] if i < len(vals) else None
         result.append(row_dict)
     return result
+
+
+def extract_column_values(
+    rows: list[dict[str, Any]], column: str
+) -> list[str]:
+    """Pull one column out of parsed rows as clean strings.
+
+    ``parse_sheet`` yields ``float('nan')`` for blank cells rather than
+    ``None``, so a plain ``is not None`` check lets them through and they
+    end up as the literal string ``"nan"``. Blank cells of either kind are
+    emitted as ``""`` so that the comparison engine stays the single place
+    that decides what counts as a real name — and can report an accurate
+    number of discarded rows.
+
+    Whole numbers are rendered without the float tail, so a payroll number
+    stored as a number (``1023.0``) matches the same number stored as text
+    (``1023``).
+    """
+    values: list[str] = []
+    for row in rows:
+        value = row.get(column)
+        # NaN is the only value that is not equal to itself.
+        if value is None or (isinstance(value, float) and value != value):
+            values.append("")
+        elif isinstance(value, float) and value.is_integer():
+            values.append(str(int(value)))
+        else:
+            values.append(str(value))
+    return values
